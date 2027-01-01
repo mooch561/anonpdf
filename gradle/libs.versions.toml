@@ -1,6 +1,6 @@
 [versions]
-agp = "9.3.1"
-# Must match the Kotlin version AGP 9.3.1 compiles with (its built-in Kotlin),
+agp = "9.5.0"
+# Must match the Kotlin version AGP 9.5.0 compiles with (its built-in Kotlin),
 # otherwise the Compose compiler plugin and the compiler disagree.
 kotlin = "2.2.10"
 composeBom = "2026.06.01"

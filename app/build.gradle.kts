@@ -1,3 +1,7 @@
+import java.io.File
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.Properties
 
 // AGP 9 compiles Kotlin itself, so there is no separate Kotlin Gradle plugin —
@@ -23,7 +27,7 @@ android {
     defaultConfig {
         applicationId = "io.github.fanfeast.anonpdf"
         minSdk = 31
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 5
         versionName = "1.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -159,3 +163,98 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 }
+
+// >>> exportApk (managed by the export-apk skill) >>>
+// ./gradlew exportApk : builds the APK and copies it to the Downloads folder.
+//   Termux (Android):  the phone's Download folder (run `termux-setup-storage` once)
+//   WSL (Windows):     the Windows Downloads folder through the /mnt/c mount
+//   Native Windows:    %USERPROFILE%\Downloads
+// Options (gradle.properties, or -P on the command line):
+//   EXPORT_APK_DIR=/some/folder   use this folder instead of auto-detecting
+//   exportVariant=release         export the release APK instead of the debug one
+fun detectExportDir(): File? {
+    val os = System.getProperty("os.name").lowercase()
+    val env = System.getenv()
+
+    // Native Windows (PowerShell / cmd)
+    if (os.contains("windows")) {
+        println("exportApk: detected Windows")
+        return File(System.getProperty("user.home"), "Downloads")
+    }
+
+    // Termux on Android
+    val isTermux = env["TERMUX_VERSION"] != null ||
+        (env["PREFIX"] ?: "").contains("com.termux") ||
+        File("/data/data/com.termux").exists()
+    if (isTermux) {
+        println("exportApk: detected Termux")
+        val home = env["HOME"] ?: System.getProperty("user.home")
+        return listOf(
+            File(home, "storage/downloads"),
+            File("/storage/emulated/0/Download"),
+            File("/sdcard/Download")
+        ).firstOrNull { it.isDirectory }
+    }
+
+    // WSL: Windows Downloads through the /mnt/c mount
+    val isWsl = env["WSL_DISTRO_NAME"] != null ||
+        File("/proc/sys/fs/binfmt_misc/WSLInterop").exists()
+    if (isWsl) {
+        println("exportApk: detected WSL")
+        val fromWslvar: String? = try {
+            val proc = ProcessBuilder("bash", "-c", "wslpath \"\$(wslvar USERPROFILE)\"")
+                .redirectErrorStream(true)
+                .start()
+            val out = proc.inputStream.bufferedReader().readText().trim()
+            proc.waitFor()
+            if (out.startsWith("/")) out else null
+        } catch (e: Exception) {
+            null
+        }
+        if (fromWslvar != null) return File(fromWslvar, "Downloads")
+
+        // Fallback: the only real user folder under /mnt/c/Users
+        val skip = setOf("Public", "Default", "Default User", "All Users")
+        val users = File("/mnt/c/Users").listFiles()
+            ?.filter { it.isDirectory && it.name !in skip && File(it, "Downloads").isDirectory }
+            ?: emptyList()
+        if (users.size == 1) return File(users[0], "Downloads")
+        return null
+    }
+    return null
+}
+
+val exportApkVariant: String = (findProperty("exportVariant") as String?) ?: "debug"
+val exportApkDirOverride: String? = (findProperty("EXPORT_APK_DIR") as String?)
+    ?: (findProperty("WHEREAMI_EXPORT_DIR") as String?)
+    ?: System.getenv("EXPORT_APK_DIR")
+
+tasks.register("exportApk") {
+    group = "distribution"
+    description = "Builds the $exportApkVariant APK and copies it to the Downloads folder"
+    dependsOn("assemble" + exportApkVariant.replaceFirstChar { it.uppercase() })
+    doLast {
+        val apkDir = layout.buildDirectory.dir("outputs/apk/$exportApkVariant").get().asFile
+        val apk = apkDir.listFiles()
+            ?.filter { it.isFile && it.extension == "apk" }
+            ?.maxByOrNull { it.lastModified() }
+            ?: throw GradleException("No APK found in $apkDir")
+
+        val dir: File = if (exportApkDirOverride != null) {
+            File(exportApkDirOverride)
+        } else {
+            detectExportDir() ?: throw GradleException(
+                "Could not find a Downloads folder. In Termux, run termux-setup-storage once and try again. " +
+                    "Otherwise set EXPORT_APK_DIR=/path/to/Downloads in gradle.properties."
+            )
+        }
+
+        val stamp = ZonedDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.ENGLISH))
+        val suffix = if (exportApkVariant == "debug") "" else "-$exportApkVariant"
+        dir.mkdirs()
+        val target = File(dir, "${project.rootProject.name}-$stamp$suffix.apk")
+        apk.copyTo(target, overwrite = true)
+        println("APK exported to: $target")
+    }
+}
+// <<< exportApk <<<
