@@ -127,14 +127,18 @@ val fetchTranslateAssets by tasks.registering {
     val root = layout.projectDirectory.dir("translate-assets").asFile
     doLast {
         val model = "https://huggingface.co/Xenova/opus-mt-zh-en/resolve/main"
-        val tamil = "hari31416/indictrans2-en-indic-dist-200M-ONNX-int8"
-        // Ask which files the repository has, as the weights may sit beside the .onnx files.
-        val listing = URI("https://huggingface.co/api/models/$tamil/tree/main").toURL().readText()
-        val tamilFiles = Regex("\"path\":\"([^\"/]+)\"").findAll(listing).map { it.groupValues[1] }.filter {
-            (it.endsWith(".onnx") || it.endsWith(".data") || it == "model.SRC" || it.startsWith("dict.")) &&
-                !it.startsWith("decoder_with_past")
-        }.associate { "tamil/$it" to "https://huggingface.co/$tamil/resolve/main/$it" }
-        (tamilFiles + mapOf(
+        // Ask which files each repository has, as the weights may sit beside the .onnx files.
+        val indicFiles = listOf("tamil" to "en-indic", "hindi" to "indic-en").flatMap { (folder, way) ->
+            val repo = "hari31416/indictrans2-$way-dist-200M-ONNX-int8"
+            val listing = URI("https://huggingface.co/api/models/$repo/tree/main").toURL().readText()
+            Regex("\"path\":\"([^\"/]+)\"").findAll(listing).map { it.groupValues[1] }.filter {
+                (it.endsWith(".onnx") || it.endsWith(".data") || it == "model.SRC" || it.startsWith("dict.")) &&
+                    !it.startsWith("decoder_with_past")
+            }.map { "$folder/$it" to "https://huggingface.co/$repo/resolve/main/$it" }.toList()
+        }.toMap()
+        (indicFiles + mapOf(
+            "tessdata/hin.traineddata" to
+                "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/hin.traineddata",
             "tessdata/eng.traineddata" to
                 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/eng.traineddata",
             "translate/encoder_model_quantized.onnx" to "$model/onnx/encoder_model_quantized.onnx",

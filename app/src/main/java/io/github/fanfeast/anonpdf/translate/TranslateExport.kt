@@ -65,7 +65,7 @@ fun TranslateExport(content: @Composable () -> Unit) {
                 progress = "Starting…"
                 scope.launch {
                     try {
-                        val suffix = if (direction == Direction.ENGLISH_TAMIL) "tamil" else "english"
+                        val suffix = if (direction == Direction.CHINESE_ENGLISH) "english" else "tamil"
                         val output = File(context.cacheDir, "$name-$suffix.pdf")
                         writeTranslation(context, input, output, direction, from, to) { progress = it }
                         ready = output.absolutePath

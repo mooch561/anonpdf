@@ -9,8 +9,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.text.Normalizer
 
-/** AI4Bharat IndicTrans2, English to Tamil, run on the device. */
-class IndicTrans(dir: File) : Translator {
+/** AI4Bharat IndicTrans2, run on the device. [from] and [to] are its language tags. */
+class IndicTrans(dir: File, private val from: String, private val to: String) : Translator {
     private val env = OrtEnvironment.getEnvironment()
     private val encoder = env.createSession(File(dir, "encoder_model.onnx").path, OrtSession.SessionOptions())
     private val decoder = env.createSession(File(dir, "decoder_model.onnx").path, OrtSession.SessionOptions())
@@ -20,8 +20,8 @@ class IndicTrans(dir: File) : Translator {
 
     override fun translate(text: String): String {
         val words = Normalizer.normalize(text, Normalizer.Form.NFKC)
-            .replace(Regex("([,;:!?()\\[\\]\"]|\\.$)"), " $1 ").trim().split(Regex("\\s+"))
-        val pieces = listOf("eng_Latn", "tam_Taml") + words.flatMap { bpe("▁$it") }.take(200)
+            .replace(Regex("([,;:!?()\\[\\]\"]|।|\\.$)"), " $1 ").trim().split(Regex("\\s+"))
+        val pieces = listOf(from, to) + words.flatMap { bpe("▁$it") }.take(200)
         val input = pieces.map { (source[it] ?: UNKNOWN).toLong() } + END.toLong()
         OnnxTensor.createTensor(env, arrayOf(input.toLongArray())).use { ids ->
             OnnxTensor.createTensor(env, arrayOf(LongArray(input.size) { 1L })).use { mask ->
@@ -48,7 +48,7 @@ class IndicTrans(dir: File) : Translator {
         }
         val raw = out.drop(1).filter { it > UNKNOWN }
             .joinToString("") { target[it.toInt()].orEmpty() }.replace('▁', ' ').trim()
-        return toTamil(raw).replace(Regex(" +([,.;:!?)\\]])"), "$1").replace(Regex("([(\\[]) +"), "$1")
+        return (if (to == "tam_Taml") toTamil(raw) else raw).replace(Regex(" +([,.;:!?)\\]])"), "$1").replace(Regex("([(\\[]) +"), "$1")
     }
 
     /** The model writes Tamil in Devanagari; the two Unicode blocks line up. */
@@ -139,4 +139,14 @@ internal fun readPieces(bytes: ByteArray): Map<String, Float> {
         pieces[piece] = score
     }
     return pieces
+}
+
+/** Translates with [first], then translates that result with [second]. */
+class Chain(private val first: Translator, private val second: Translator) : Translator {
+    override fun translate(text: String): String = second.translate(first.translate(text))
+
+    override fun close() {
+        first.close()
+        second.close()
+    }
 }

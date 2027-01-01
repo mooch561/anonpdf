@@ -23,6 +23,7 @@ import java.io.File
 enum class Direction(val label: String, val assets: String, val ocr: String) {
     CHINESE_ENGLISH("Chinese → English", "translate", "chi_tra"),
     ENGLISH_TAMIL("English → Tamil", "tamil", "eng"),
+    HINDI_TAMIL("Hindi → Tamil", "hindi", "hin+eng"),
 }
 
 /** Reads a page with OCR and paints the translation over it. The PDF is never changed. */
@@ -33,15 +34,16 @@ class PageTranslator(private val context: Context, private val direction: Direct
     private var model: Translator? = null
     private var closed = false
 
-    /** Copies the model and language pack out of the APK, the first time only. */
+    /** Copies the models and language packs out of the APK, the first time only. */
     private fun unpack() {
-        tessDir.mkdirs()
-        modelDir.mkdirs()
-        val pack = "${direction.ocr}.traineddata"
-        val files = context.assets.list(direction.assets).orEmpty()
-            .map { "${direction.assets}/$it" to File(modelDir, it) } + ("tessdata/$pack" to File(tessDir, pack))
-        for ((asset, target) in files) {
+        val models = if (direction == Direction.HINDI_TAMIL) listOf(direction.assets, "tamil") else listOf(direction.assets)
+        val files = models.flatMap { folder ->
+            context.assets.list(folder).orEmpty().map { "$folder/$it" }
+        } + direction.ocr.split('+').map { "tessdata/$it.traineddata" }
+        for (asset in files) {
+            val target = File(context.filesDir, asset)
             if (target.length() > 0) continue
+            target.parentFile?.mkdirs()
             val part = File(target.path + ".part")
             context.assets.open(asset).use { input -> part.outputStream().use { input.copyTo(it) } }
             check(part.renameTo(target)) { "Could not unpack ${target.name}" }
@@ -57,7 +59,11 @@ class PageTranslator(private val context: Context, private val direction: Direct
                 val lines = read(page)
                 val translator = model ?: when (direction) {
                     Direction.CHINESE_ENGLISH -> Marian(modelDir)
-                    Direction.ENGLISH_TAMIL -> IndicTrans(modelDir)
+                    Direction.ENGLISH_TAMIL -> IndicTrans(modelDir, "eng_Latn", "tam_Taml")
+                    Direction.HINDI_TAMIL -> Chain(
+                        IndicTrans(modelDir, "hin_Deva", "eng_Latn"),
+                        IndicTrans(File(context.filesDir, "tamil"), "eng_Latn", "tam_Taml"),
+                    )
                 }.also { model = it }
                 val simplify = Transliterator.getInstance("Traditional-Simplified")
                 val canvas = Canvas(page)
@@ -74,6 +80,12 @@ class PageTranslator(private val context: Context, private val direction: Direct
                             // Leave numbers, and codes such as PAN or reference numbers, as they are.
                             val code = !line.contains(' ') && line.any(Char::isDigit)
                             if (code || !line.contains(Regex("[A-Za-z]{3}"))) continue
+                            translator.translate(line)
+                        }
+                        Direction.HINDI_TAMIL -> {
+                            val line = text.trim()
+                            // Only lines with Hindi letters; numbers and English stay.
+                            if (!line.contains(Regex("[\\u0904-\\u0939]"))) continue
                             translator.translate(line)
                         }
                     }
