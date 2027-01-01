@@ -60,6 +60,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +75,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.fanfeast.anonpdf.i18n.S
 import kotlinx.coroutines.launch
+
+/** Supplied by platforms that can translate: takes the PDF and its name without extension. */
+val LocalTranslator = staticCompositionLocalOf<((java.io.File, String) -> Unit)?> { null }
 
 /**
  * Everything the editor can do, in the order the pages present them.
@@ -121,6 +126,7 @@ enum class EditorTool(private val text: () -> String, val icon: ImageVector, val
     SIGN({ S.toolSign }, Icons.Filled.Draw, handsOff = true),
     PROTECT({ S.toolProtect }, Icons.Filled.Lock, handsOff = true),
     UNLOCK({ S.toolUnlock }, Icons.Filled.LockOpen, handsOff = true),
+    TRANSLATE({ "Translate" }, Icons.Filled.Translate),
     ;
 
     val label: String get() = text()
@@ -144,7 +150,9 @@ fun toolPages(
     includeHandOffs: Boolean = true,
     /** Whether the document has a form, so Fill form is worth a place. */
     hasForm: Boolean = false,
+    canTranslate: Boolean = false,
 ): List<ToolPage> = allToolPages(currentPageDeleted, hasForm)
+    .map { page -> page.copy(tools = page.tools.filter { canTranslate || it != EditorTool.TRANSLATE }) }
     .map { page -> if (includeHandOffs) page else page.copy(tools = page.tools.filterNot { it.handsOff }) }
     .filter { it.tools.isNotEmpty() }
 
@@ -172,6 +180,7 @@ private fun allToolPages(currentPageDeleted: Boolean, hasForm: Boolean): List<To
             EditorTool.HIGHLIGHT,
             EditorTool.DRAW,
             EditorTool.ADD_FIELD,
+            EditorTool.TRANSLATE,
         ),
     ),
     ToolPage(

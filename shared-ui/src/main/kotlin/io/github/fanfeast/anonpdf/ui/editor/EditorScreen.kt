@@ -290,6 +290,7 @@ fun EditorScreen(
     val scope = rememberCoroutineScope()
     val store = rememberDocumentStore()
     val snackbarHost = remember { SnackbarHostState() }
+    val translator = LocalTranslator.current
 
     // The document and its edits live in the holder, not in remember: opening a
     // one-shot tool takes the editor out of composition, and remembered state
@@ -887,6 +888,24 @@ fun EditorScreen(
             // Merge happens here rather than in the one-shot tool: the picked
             // documents' pages join the plan, where the whole arsenal — reorder,
             // rotate, crop, marks, delete — applies to them like any other page.
+            EditorTool.TRANSLATE -> scope.launch {
+                error = null
+                busyMessage = S.applyingEditsFirst
+                progress = 0f
+                try {
+                    // Pending edits are applied first, so they show in the English copy.
+                    val name = DocumentStore.stem(document.name)
+                    val staged = store.newOutputFile("$name-edited", "pdf")
+                    PdfEditor.applyPlan(sources = planSources(), output = staged, plan = plan) { progress = it }
+                    translator?.invoke(staged, name)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    error = t.friendlyMessage(S.couldNotPrepare)
+                } finally {
+                    busyMessage = null
+                }
+            }
             EditorTool.MERGE -> pickInsert()
             EditorTool.SPLIT -> handOff(ToolId.SPLIT)
             EditorTool.EXTRACT -> handOff(ToolId.EXTRACT)
@@ -1646,6 +1665,7 @@ private fun DrawerBody(
                 }
                 ScopeRow(state)
                 val pages = toolPages(
+                    canTranslate = LocalTranslator.current != null,
                     includeHandOffs = includeHandOffs,
                     hasForm = hasForm,
                     currentPageDeleted = currentSource?.let { source ->

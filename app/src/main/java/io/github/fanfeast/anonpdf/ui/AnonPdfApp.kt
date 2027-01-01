@@ -1,5 +1,6 @@
 package io.github.fanfeast.anonpdf.ui
 
+import io.github.fanfeast.anonpdf.translate.TranslateExport
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -110,11 +111,13 @@ fun AnonPdfApp(initialUri: Uri?) {
         }
 
         composable(route = Routes.EDITOR, arguments = optionalUriArg()) { entry ->
-            EditorScreen(
-                initialDocument = entry.arguments?.getString("uri")?.toUri(),
-                onBack = { navController.popBackStack() },
-                onOpenTool = { id, toolUri -> openTool(id, toolUri) },
-            )
+            TranslateExport {
+                EditorScreen(
+                    initialDocument = entry.arguments?.getString("uri")?.toUri(),
+                    onBack = { navController.popBackStack() },
+                    onOpenTool = { id, toolUri -> openTool(id, toolUri) },
+                )
+            }
         }
 
         composable(
