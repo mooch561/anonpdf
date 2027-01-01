@@ -38,8 +38,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import io.github.fanfeast.anonpdf.translate.PageTranslator
 import androidx.compose.material3.MaterialTheme
@@ -148,15 +146,6 @@ fun ViewerScreen(
     val translator = remember { PageTranslator(context.applicationContext) }
     DisposableEffect(translator) { onDispose { translator.close() } }
     var english by remember { mutableStateOf(false) }
-    var setup by remember { mutableStateOf<String?>(null) }
-    val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        scope.launch {
-            runCatching { translator.importModel(uris) }
-            setup = translator.missing()
-            english = setup == null
-        }
-    }
-
     val listState = rememberLazyListState()
     val horizontalScroll = rememberScrollState()
 
@@ -263,16 +252,8 @@ fun ViewerScreen(
     Scaffold(
         topBar = {
             AnonTopBar(title = title, onBack = onBack) {
-                Text("EN", style = MaterialTheme.typography.labelLarge)
-                Switch(
-                    checked = english,
-                    enabled = document != null,
-                    onCheckedChange = { on ->
-                        setup = if (on) translator.missing() else null
-                        english = on && setup == null
-                        if (setup?.startsWith("Pick") == true) pickModel.launch(arrayOf("*/*"))
-                    },
-                )
+                Text("中→EN", style = MaterialTheme.typography.labelLarge)
+                Switch(checked = english, enabled = document != null, onCheckedChange = { english = it })
                 IconButton(onClick = { searchOpen = true }, enabled = document != null) {
                     Icon(Icons.Filled.Search, contentDescription = S.searchText)
                 }
@@ -326,8 +307,6 @@ fun ViewerScreen(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             when {
-                setup != null -> Column(Modifier.padding(16.dp)) { ErrorNote(setup!!) }
-
                 error != null -> Column(Modifier.padding(16.dp)) { ErrorNote(error!!) }
 
                 loading || document == null -> Box(

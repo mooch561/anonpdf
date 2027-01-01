@@ -28,3 +28,6 @@ captures/
 # OS
 .DS_Store
 Thumbs.db
+
+# Downloaded by the build
+app/translate-assets/

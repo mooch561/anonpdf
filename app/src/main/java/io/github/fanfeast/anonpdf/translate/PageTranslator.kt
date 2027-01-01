@@ -7,8 +7,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.icu.text.Transliterator
-import android.net.Uri
-import android.provider.OpenableColumns
 import io.github.fanfeast.anonpdf.pdf.PdfRasterizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -30,37 +28,27 @@ class PageTranslator(private val context: Context) : AutoCloseable {
     private var model: Marian? = null
     private var closed = false
 
-    /** What still has to be added before translation can work, or null. */
-    fun missing(): String? {
-        val files = Marian.FILES.filterNot { File(modelDir, it).length() > 0 }
-        return when {
-            files.isNotEmpty() -> "Pick these model files: ${files.joinToString()}"
-            language() == null -> "Add the chi_tra (or chi_sim) language pack in the OCR tool"
-            else -> null
+    /** Copies the model and language pack out of the APK, the first time only. */
+    private fun unpack() {
+        tessDir.mkdirs()
+        val files = Marian.FILES.map { "translate/$it" to File(modelDir, it) } +
+            ("tessdata/chi_tra.traineddata" to File(tessDir, "chi_tra.traineddata"))
+        for ((asset, target) in files) {
+            if (target.length() > 0) continue
+            val part = File(target.path + ".part")
+            context.assets.open(asset).use { input -> part.outputStream().use { input.copyTo(it) } }
+            check(part.renameTo(target)) { "Could not unpack ${target.name}" }
         }
     }
 
     private fun language() = listOf("chi_tra", "chi_sim").filter { File(tessDir, "$it.traineddata").isFile }
-        .takeIf { it.isNotEmpty() }?.joinToString("+")
-
-    suspend fun importModel(uris: List<Uri>) = withContext(Dispatchers.IO) {
-        for (uri in uris) {
-            val name = context.contentResolver
-                .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { if (it.moveToFirst()) it.getString(0) else null }
-            if (name !in Marian.FILES) continue
-            val part = File(modelDir, "$name.part")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                part.outputStream().use { input.copyTo(it) }
-                part.renameTo(File(modelDir, name!!))
-            }
-        }
-    }
+        .joinToString("+")
 
     suspend fun translatePage(rasterizer: PdfRasterizer, index: Int, width: Int): Bitmap =
         withContext(Dispatchers.Default) {
             lock.withLock {
                 check(!closed)
+                unpack()
                 val page = rasterizer.renderByWidth(index, OCR_WIDTH).copy(Bitmap.Config.ARGB_8888, true)
                 val lines = read(page)
                 val marian = model ?: Marian(modelDir).also { model = it }

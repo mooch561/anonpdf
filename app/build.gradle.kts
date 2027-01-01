@@ -1,3 +1,4 @@
+import java.net.URI
 import java.io.File
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -67,6 +68,10 @@ android {
         }
     }
 
+    // The translation files are packed into the APK, so the app needs no setup.
+    sourceSets.getByName("main").assets.srcDir("translate-assets")
+    androidResources { noCompress += listOf("onnx", "traineddata", "spm") }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -116,6 +121,31 @@ android {
         }
     }
 }
+
+// Downloads the model and OCR pack once, while building. The app itself stays offline.
+val fetchTranslateAssets by tasks.registering {
+    val root = layout.projectDirectory.dir("translate-assets").asFile
+    doLast {
+        val model = "https://huggingface.co/Xenova/opus-mt-zh-en/resolve/main"
+        mapOf(
+            "translate/encoder_model_quantized.onnx" to "$model/onnx/encoder_model_quantized.onnx",
+            "translate/decoder_model_quantized.onnx" to "$model/onnx/decoder_model_quantized.onnx",
+            "translate/source.spm" to "$model/source.spm",
+            "translate/vocab.json" to "$model/vocab.json",
+            "tessdata/chi_tra.traineddata" to
+                "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/chi_tra.traineddata",
+        ).forEach { (path, url) ->
+            val target = File(root, path)
+            if (target.length() > 0) return@forEach
+            target.parentFile.mkdirs()
+            logger.lifecycle("Downloading ${target.name}")
+            val part = File(target.path + ".part")
+            URI(url).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+            check(part.renameTo(target)) { "Could not save ${target.name}" }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(fetchTranslateAssets) }
 
 dependencies {
     implementation(libs.androidx.core.ktx)

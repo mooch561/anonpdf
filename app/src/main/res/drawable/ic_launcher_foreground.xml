@@ -1,27 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Keep this in step with docs/play/generate_store_graphics.py, which redraws the
-  same mark for the Play Store listing from these coordinates.
--->
+<!-- The character 中 (Chinese). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-
-    <!-- page body -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,24h25l15,15v45a4,4 0 0 1 -4,4H36a4,4 0 0 1 -4,-4V28a4,4 0 0 1 4,-4z" />
-
-    <!-- folded corner -->
-    <path
-        android:fillColor="#93A6C0"
-        android:pathData="M61,24l15,15H61z" />
-
-    <!-- keyhole: nothing gets in without you. One outline — the circle's major
-         arc, then the tapered stem — so there are no seams between shapes. -->
-    <path
-        android:fillColor="#2F81F7"
-        android:pathData="M51.2,61.49A8,8 0 1 1 56.8,61.49L59,71.5L49,71.5Z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M29,38h50v32h-50z M37,45h34v18h-34z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M50,26h8v56h-8z" />
 </vector>
