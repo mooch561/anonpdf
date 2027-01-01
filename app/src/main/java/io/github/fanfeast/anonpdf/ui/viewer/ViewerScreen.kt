@@ -37,9 +37,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Switch
-import androidx.compose.ui.platform.LocalContext
-import io.github.fanfeast.anonpdf.translate.PageTranslator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -62,6 +59,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
@@ -143,9 +141,6 @@ fun ViewerScreen(
     var searchOpen by remember { mutableStateOf(false) }
     var currentPage by remember { mutableStateOf(0) }
 
-    val translator = remember { PageTranslator(context.applicationContext) }
-    DisposableEffect(translator) { onDispose { translator.close() } }
-    var english by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val horizontalScroll = rememberScrollState()
 
@@ -252,8 +247,6 @@ fun ViewerScreen(
     Scaffold(
         topBar = {
             AnonTopBar(title = title, onBack = onBack) {
-                Text("中→EN", style = MaterialTheme.typography.labelLarge)
-                Switch(checked = english, enabled = document != null, onCheckedChange = { english = it })
                 IconButton(onClick = { searchOpen = true }, enabled = document != null) {
                     Icon(Icons.Filled.Search, contentDescription = S.searchText)
                 }
@@ -349,7 +342,6 @@ fun ViewerScreen(
                                     rasterizer = document.rasterizer,
                                     cache = bitmapCache,
                                     invert = invert,
-                                    translator = translator.takeIf { english },
                                 )
                             }
                         }
@@ -411,7 +403,6 @@ private fun PdfPage(
     rasterizer: PdfRasterizer,
     cache: LruCache<String, Bitmap>,
     invert: Boolean,
-    translator: PageTranslator?,
 ) {
     val density = LocalDensity.current
     val aspect = if (pageSize.width > 0f) pageSize.height / pageSize.width else 1.414f
@@ -429,27 +420,13 @@ private fun PdfPage(
         }
     }
 
-    var translated by remember(key, translator) { mutableStateOf(translator?.let { cache.get("en-$key") }) }
-    var status by remember(key, translator) { mutableStateOf("Translating…") }
-    LaunchedEffect(key, translator) {
-        if (translator == null || translated != null) return@LaunchedEffect
-        try {
-            translated = translator.translatePage(rasterizer, index, renderWidthPx)
-                .also { cache.put("en-$key", it) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            status = "Translation failed: ${t.message}"
-        }
-    }
-
     Surface(
         color = androidx.compose.ui.graphics.Color.White,
         modifier = Modifier
             .fillMaxWidth()
             .height(heightDp),
     ) {
-        val current = translated ?: bitmap
+        val current = bitmap
         if (current != null) {
             Image(
                 bitmap = current.asImageBitmap(),
@@ -469,11 +446,6 @@ private fun PdfPage(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.outline,
                 )
-            }
-        }
-        if (translator != null && translated == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Text(status, color = androidx.compose.ui.graphics.Color.Red)
             }
         }
     }
