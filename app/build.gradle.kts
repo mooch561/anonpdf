@@ -144,6 +144,8 @@ dependencies {
     // the app. 64-bit only, as JavaCPP no longer builds 32-bit ARM: on a 32-bit
     // phone the app installs and works as before, and says OCR isn't available.
     implementation(libs.tesseract)
+    // On-device Chinese to English translation.
+    implementation(libs.onnxruntime)
     listOf("android-arm64", "android-x86_64").forEach { platform ->
         listOf(libs.javacpp, libs.leptonica, libs.tesseract).forEach { lib ->
             implementation(variantOf(lib) { classifier(platform) })

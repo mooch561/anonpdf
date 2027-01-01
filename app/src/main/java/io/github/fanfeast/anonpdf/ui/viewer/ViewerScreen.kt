@@ -37,6 +37,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import io.github.fanfeast.anonpdf.translate.PageTranslator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -140,6 +145,19 @@ fun ViewerScreen(
     var showJump by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
     var currentPage by remember { mutableStateOf(0) }
+
+    val context = LocalContext.current
+    val translator = remember { PageTranslator(context.applicationContext) }
+    DisposableEffect(translator) { onDispose { translator.close() } }
+    var english by remember { mutableStateOf(false) }
+    var setup by remember { mutableStateOf<String?>(null) }
+    val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        scope.launch {
+            runCatching { translator.importModel(uris) }
+            setup = translator.missing()
+            english = setup == null
+        }
+    }
 
     val listState = rememberLazyListState()
     val horizontalScroll = rememberScrollState()
@@ -247,6 +265,16 @@ fun ViewerScreen(
     Scaffold(
         topBar = {
             AnonTopBar(title = title, onBack = onBack) {
+                Text("EN", style = MaterialTheme.typography.labelLarge)
+                Switch(
+                    checked = english,
+                    enabled = document != null,
+                    onCheckedChange = { on ->
+                        setup = if (on) translator.missing() else null
+                        english = on && setup == null
+                        if (setup?.startsWith("Pick") == true) pickModel.launch(arrayOf("*/*"))
+                    },
+                )
                 IconButton(onClick = { searchOpen = true }, enabled = document != null) {
                     Icon(Icons.Filled.Search, contentDescription = S.searchText)
                 }
@@ -300,6 +328,8 @@ fun ViewerScreen(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             when {
+                setup != null -> Column(Modifier.padding(16.dp)) { ErrorNote(setup!!) }
+
                 error != null -> Column(Modifier.padding(16.dp)) { ErrorNote(error!!) }
 
                 loading || document == null -> Box(
@@ -342,6 +372,7 @@ fun ViewerScreen(
                                     rasterizer = document.rasterizer,
                                     cache = bitmapCache,
                                     invert = invert,
+                                    translator = translator.takeIf { english },
                                 )
                             }
                         }
@@ -403,6 +434,7 @@ private fun PdfPage(
     rasterizer: PdfRasterizer,
     cache: LruCache<String, Bitmap>,
     invert: Boolean,
+    translator: PageTranslator?,
 ) {
     val density = LocalDensity.current
     val aspect = if (pageSize.width > 0f) pageSize.height / pageSize.width else 1.414f
@@ -420,13 +452,27 @@ private fun PdfPage(
         }
     }
 
+    var translated by remember(key, translator) { mutableStateOf(translator?.let { cache.get("en-$key") }) }
+    var status by remember(key, translator) { mutableStateOf("Translating…") }
+    LaunchedEffect(key, translator) {
+        if (translator == null || translated != null) return@LaunchedEffect
+        try {
+            translated = translator.translatePage(rasterizer, index, renderWidthPx)
+                .also { cache.put("en-$key", it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            status = "Translation failed: ${t.message}"
+        }
+    }
+
     Surface(
         color = androidx.compose.ui.graphics.Color.White,
         modifier = Modifier
             .fillMaxWidth()
             .height(heightDp),
     ) {
-        val current = bitmap
+        val current = translated ?: bitmap
         if (current != null) {
             Image(
                 bitmap = current.asImageBitmap(),
@@ -446,6 +492,11 @@ private fun PdfPage(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.outline,
                 )
+            }
+        }
+        if (translator != null && translated == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Text(status, color = androidx.compose.ui.graphics.Color.Red)
             }
         }
     }

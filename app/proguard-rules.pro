@@ -29,3 +29,6 @@
 -keep class org.bytedeco.** { *; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -dontwarn org.bytedeco.**
+
+# ONNX Runtime is called from native code by name.
+-keep class ai.onnxruntime.** { *; }
