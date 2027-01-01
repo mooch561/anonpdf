@@ -70,7 +70,7 @@ android {
 
     // The translation files are packed into the APK, so the app needs no setup.
     sourceSets.getByName("main").assets.srcDir("translate-assets")
-    androidResources { noCompress += listOf("onnx", "traineddata", "spm") }
+    androidResources { noCompress += listOf("onnx", "traineddata", "spm", "data", "SRC") }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -127,14 +127,23 @@ val fetchTranslateAssets by tasks.registering {
     val root = layout.projectDirectory.dir("translate-assets").asFile
     doLast {
         val model = "https://huggingface.co/Xenova/opus-mt-zh-en/resolve/main"
-        mapOf(
+        val tamil = "hari31416/indictrans2-en-indic-dist-200M-ONNX-int8"
+        // Ask which files the repository has, as the weights may sit beside the .onnx files.
+        val listing = URI("https://huggingface.co/api/models/$tamil/tree/main").toURL().readText()
+        val tamilFiles = Regex("\"path\":\"([^\"/]+)\"").findAll(listing).map { it.groupValues[1] }.filter {
+            (it.endsWith(".onnx") || it.endsWith(".data") || it == "model.SRC" || it.startsWith("dict.")) &&
+                !it.startsWith("decoder_with_past")
+        }.associate { "tamil/$it" to "https://huggingface.co/$tamil/resolve/main/$it" }
+        (tamilFiles + mapOf(
+            "tessdata/eng.traineddata" to
+                "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/eng.traineddata",
             "translate/encoder_model_quantized.onnx" to "$model/onnx/encoder_model_quantized.onnx",
             "translate/decoder_model_quantized.onnx" to "$model/onnx/decoder_model_quantized.onnx",
             "translate/source.spm" to "$model/source.spm",
             "translate/vocab.json" to "$model/vocab.json",
             "tessdata/chi_tra.traineddata" to
                 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/chi_tra.traineddata",
-        ).forEach { (path, url) ->
+        )).forEach { (path, url) ->
             val target = File(root, path)
             if (target.length() > 0) return@forEach
             target.parentFile.mkdirs()

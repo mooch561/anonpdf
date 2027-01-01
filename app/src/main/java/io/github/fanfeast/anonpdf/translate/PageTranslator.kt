@@ -20,19 +20,26 @@ import org.bytedeco.tesseract.global.tesseract.PSM_SPARSE_TEXT
 import org.bytedeco.tesseract.global.tesseract.RIL_TEXTLINE
 import java.io.File
 
-/** Reads a page's Chinese with OCR and paints English over it. The PDF is never changed. */
-class PageTranslator(private val context: Context) : AutoCloseable {
-    private val modelDir = File(context.filesDir, "translate").apply { mkdirs() }
+enum class Direction(val label: String, val assets: String, val ocr: String) {
+    CHINESE_ENGLISH("Chinese → English", "translate", "chi_tra"),
+    ENGLISH_TAMIL("English → Tamil", "tamil", "eng"),
+}
+
+/** Reads a page with OCR and paints the translation over it. The PDF is never changed. */
+class PageTranslator(private val context: Context, private val direction: Direction) : AutoCloseable {
+    private val modelDir = File(context.filesDir, direction.assets)
     private val tessDir = File(context.filesDir, "tessdata")
     private val lock = Mutex()
-    private var model: Marian? = null
+    private var model: Translator? = null
     private var closed = false
 
     /** Copies the model and language pack out of the APK, the first time only. */
     private fun unpack() {
         tessDir.mkdirs()
-        val files = Marian.FILES.map { "translate/$it" to File(modelDir, it) } +
-            ("tessdata/chi_tra.traineddata" to File(tessDir, "chi_tra.traineddata"))
+        modelDir.mkdirs()
+        val pack = "${direction.ocr}.traineddata"
+        val files = context.assets.list(direction.assets).orEmpty()
+            .map { "${direction.assets}/$it" to File(modelDir, it) } + ("tessdata/$pack" to File(tessDir, pack))
         for ((asset, target) in files) {
             if (target.length() > 0) continue
             val part = File(target.path + ".part")
@@ -41,9 +48,6 @@ class PageTranslator(private val context: Context) : AutoCloseable {
         }
     }
 
-    private fun language() = listOf("chi_tra", "chi_sim").filter { File(tessDir, "$it.traineddata").isFile }
-        .joinToString("+")
-
     suspend fun translatePage(rasterizer: PdfRasterizer, index: Int, width: Int): Bitmap =
         withContext(Dispatchers.Default) {
             lock.withLock {
@@ -51,14 +55,29 @@ class PageTranslator(private val context: Context) : AutoCloseable {
                 unpack()
                 val page = rasterizer.renderByWidth(index, OCR_WIDTH).copy(Bitmap.Config.ARGB_8888, true)
                 val lines = read(page)
-                val marian = model ?: Marian(modelDir).also { model = it }
+                val translator = model ?: when (direction) {
+                    Direction.CHINESE_ENGLISH -> Marian(modelDir)
+                    Direction.ENGLISH_TAMIL -> IndicTrans(modelDir)
+                }.also { model = it }
                 val simplify = Transliterator.getInstance("Traditional-Simplified")
                 val canvas = Canvas(page)
                 for ((text, box) in lines) {
                     ensureActive()
-                    val joined = text.replace(Regex("(?<=\\p{IsHan})\\s+(?=\\p{IsHan})"), "").trim()
-                    if (!joined.contains(Regex("\\p{IsHan}"))) continue
-                    paint(canvas, page, box, GLOSSARY[joined] ?: marian.translate(simplify.transliterate(joined)))
+                    val result = when (direction) {
+                        Direction.CHINESE_ENGLISH -> {
+                            val joined = text.replace(Regex("(?<=\\p{IsHan})\\s+(?=\\p{IsHan})"), "").trim()
+                            if (!joined.contains(Regex("\\p{IsHan}"))) continue
+                            GLOSSARY[joined] ?: translator.translate(simplify.transliterate(joined))
+                        }
+                        Direction.ENGLISH_TAMIL -> {
+                            val line = text.trim()
+                            // Leave numbers, and codes such as PAN or reference numbers, as they are.
+                            val code = !line.contains(' ') && line.any(Char::isDigit)
+                            if (code || !line.contains(Regex("[A-Za-z]{3}"))) continue
+                            translator.translate(line)
+                        }
+                    }
+                    paint(canvas, page, box, result)
                 }
                 Bitmap.createScaledBitmap(page, width, page.height * width / page.width, true)
             }
@@ -69,7 +88,7 @@ class PageTranslator(private val context: Context) : AutoCloseable {
         val api = TessBaseAPI()
         try {
             picture.outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            check(api.Init(tessDir.absolutePath, language()) == 0) { "OCR could not start" }
+            check(api.Init(tessDir.absolutePath, direction.ocr) == 0) { "OCR could not start" }
             api.SetPageSegMode(PSM_SPARSE_TEXT)
             val pix = pixRead(picture.absolutePath) ?: error("Could not read the page")
             try {

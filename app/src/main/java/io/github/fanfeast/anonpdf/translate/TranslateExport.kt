@@ -7,7 +7,12 @@ import android.graphics.pdf.PdfDocument
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -33,6 +38,7 @@ fun TranslateExport(content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<String?>(null) }
     var ready by rememberSaveable { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf<Pair<File, String>?>(null) }
     val save = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf"),
     ) { uri ->
@@ -48,20 +54,20 @@ fun TranslateExport(content: @Composable () -> Unit) {
                         source.delete()
                     }
                 }.isSuccess
-                val message = if (saved) "English PDF saved" else "Could not save the PDF"
+                val message = if (saved) "Translated PDF saved" else "Could not save the PDF"
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    CompositionLocalProvider(
-        LocalTranslator provides { input: File, name: String ->
+    fun start(input: File, name: String, direction: Direction, from: Int, to: Int) {
             if (progress == null) {
                 progress = "Starting…"
                 scope.launch {
                     try {
-                        val output = File(context.cacheDir, "$name-english.pdf")
-                        writeEnglish(context, input, output) { progress = it }
+                        val suffix = if (direction == Direction.ENGLISH_TAMIL) "tamil" else "english"
+                        val output = File(context.cacheDir, "$name-$suffix.pdf")
+                        writeTranslation(context, input, output, direction, from, to) { progress = it }
                         ready = output.absolutePath
                         save.launch(output.name)
                     } catch (e: CancellationException) {
@@ -73,32 +79,68 @@ fun TranslateExport(content: @Composable () -> Unit) {
                     }
                 }
             }
-        },
+    }
+
+    CompositionLocalProvider(
+        LocalTranslator provides { input: File, name: String -> asking = input to name },
         content = content,
     )
+
+    asking?.let { (input, name) ->
+        var from by remember { mutableStateOf("") }
+        var to by remember { mutableStateOf("") }
+        val numbers = KeyboardOptions(keyboardType = KeyboardType.Number)
+        AlertDialog(
+            onDismissRequest = { asking = null },
+            confirmButton = { TextButton(onClick = { asking = null }) { Text("Cancel") } },
+            title = { Text("Translate") },
+            text = {
+                Column {
+                    OutlinedTextField(from, { from = it }, label = { Text("From page (blank: first)") }, keyboardOptions = numbers)
+                    OutlinedTextField(to, { to = it }, label = { Text("To page (blank: last)") }, keyboardOptions = numbers)
+                    for (direction in Direction.entries) {
+                        TextButton(onClick = {
+                            asking = null
+                            start(input, name, direction, from.toIntOrNull() ?: 1, to.toIntOrNull() ?: Int.MAX_VALUE)
+                        }) { Text(direction.label) }
+                    }
+                }
+            },
+        )
+    }
 
     progress?.let {
         AlertDialog(
             onDismissRequest = {},
             confirmButton = {},
-            title = { Text("Translating to English") },
+            title = { Text("Translating") },
             text = { Text(it) },
         )
     }
 }
 
-private suspend fun writeEnglish(context: Context, input: File, output: File, report: (String) -> Unit) {
+private suspend fun writeTranslation(
+    context: Context,
+    input: File,
+    output: File,
+    direction: Direction,
+    from: Int,
+    to: Int,
+    report: (String) -> Unit,
+) {
     PdfRasterizer.open(input).use { rasterizer ->
-        PageTranslator(context.applicationContext).use { translator ->
+        PageTranslator(context.applicationContext, direction).use { translator ->
             val document = PdfDocument()
             try {
-                for (index in 0 until rasterizer.pageCount) {
-                    report("Page ${index + 1} of ${rasterizer.pageCount}")
+                val pages = (from.coerceAtLeast(1) - 1) until to.coerceAtMost(rasterizer.pageCount)
+                require(!pages.isEmpty()) { "No pages in that range" }
+                for (index in pages) {
+                    report("Page ${index + 1} (up to ${pages.last + 1})")
                     val size = rasterizer.pageSize(index)
                     val picture = translator.translatePage(rasterizer, index, 1654)
                     val width = size.width.toInt()
                     val height = size.height.toInt()
-                    val page = document.startPage(PdfDocument.PageInfo.Builder(width, height, index + 1).create())
+                    val page = document.startPage(PdfDocument.PageInfo.Builder(width, height, index - pages.first + 1).create())
                     val area = RectF(0f, 0f, size.width, size.height)
                     page.canvas.drawBitmap(picture, null, area, Paint(Paint.FILTER_BITMAP_FLAG))
                     document.finishPage(page)
