@@ -64,7 +64,6 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
@@ -146,7 +145,6 @@ fun ViewerScreen(
     var searchOpen by remember { mutableStateOf(false) }
     var currentPage by remember { mutableStateOf(0) }
 
-    val context = LocalContext.current
     val translator = remember { PageTranslator(context.applicationContext) }
     DisposableEffect(translator) { onDispose { translator.close() } }
     var english by remember { mutableStateOf(false) }
