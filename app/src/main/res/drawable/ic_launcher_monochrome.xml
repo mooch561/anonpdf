@@ -1,9 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The character 中 (Chinese). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
-        android:pathData="M29,38h50v32h-50z M37,45h34v18h-34z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M50,26h8v56h-8z" />
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!--
+      Page silhouette with the keyhole punched out via evenOdd, so themed icons
+      still read as a locked document once the system tints this to one colour.
+    -->
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M36,24h25l15,15v45a4,4 0 0 1 -4,4H36a4,4 0 0 1 -4,-4V28a4,4 0 0 1 4,-4zM51.2,61.49A8,8 0 1 1 56.8,61.49L59,71.5L49,71.5Z" />
+
+    <!-- Badge: this build supports Chinese. -->
+    <group android:pivotX="69" android:pivotY="69" android:scaleX="0.82" android:scaleY="0.82"
+        android:translateX="2.5" android:translateY="2.5">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M56,69a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z M61,64h7v-4h2v4h7v10h-7v5h-2v-5h-7z M63,66v6h5v-6z M70,66v6h5v-6z" />
+    </group>
 </vector>
