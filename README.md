@@ -4,6 +4,14 @@ An update over the original [AnonPDF](https://github.com/FanFeast/anonpdf) that 
 
 For everything else the app does, see the [original README](https://github.com/FanFeast/anonpdf#readme).
 
+## Now with Tamil support (தமிழ்)
+
+| From | To | Notes |
+|---|---|---|
+| Chinese | English | |
+| English | Tamil | |
+| Hindi | Tamil | Translated through English |
+
 ## Translate
 
 ![The Translate button under Content in the editor](docs/translate-button.jpg)
@@ -24,7 +32,7 @@ For everything else the app does, see the [original README](https://github.com/F
 
     ./gradlew exportApk
 
-The first build needs internet to download the translation model and the Chinese OCR pack, which are packed into the APK.
+The first build needs internet to download the translation models and the Chinese, English and Hindi OCR packs, which are packed into the APK.
 
 ## Credits
 
